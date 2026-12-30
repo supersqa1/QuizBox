@@ -22,10 +22,12 @@ wheels/
 
 # Virtual Environment
 venv/
+.venv/
 ENV/
 env/
 .env
 .env.*
+!backend/.env.test.example
 
 # IDE
 .idea/

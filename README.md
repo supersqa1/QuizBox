@@ -1,152 +1,87 @@
 # QuizBox
 
-QuizBox is a modern quiz application that allows users to create, manage, and take quizzes. It features a clean, intuitive interface and robust API support.
+QuizBox is a teaching app for a beginner Python course. Students create flashcards and quiz questions, then use a real API to explore dictionaries, nested lists, authentication and SQL. See the [original teaching brief](QuizBox-PRD.md) for the plan, including ideas that were not implemented.
 
-## Features
+A question can be text, true/false or multiple choice. The dashboard separates the current user's questions from the administrator's examples. A useful first lesson is to request the default questions and compare a text answer with a multiple-choice answer containing `options` and `correct` lists.
 
-- User authentication and authorization
-- Quiz creation and management
-- API support for integration with other applications
-- Interactive Swagger documentation
-- Docker-based deployment
-- MySQL database backend
+## Start a fresh local demo
 
-## Prerequisites
+Use Docker with Compose v2. The two Python Flask services and MySQL run in containers. No hosted account or external API key is required. Use a trusted development machine and disposable data only: the Compose file includes development defaults, publishes ports and runs debug servers. Do not enter real passwords or personal information. Debug logs can contain request bodies and keys.
 
-- Docker and Docker Compose
-- Python 3.13 or higher
-- MySQL 8.0
-
-## Installation
-
-1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/QuizBox.git
+git clone https://github.com/supersqa1/QuizBox.git
 cd QuizBox
+docker compose -p quizbox-demo up -d --build
+docker compose -p quizbox-demo ps
 ```
 
-2. Start the application using Docker Compose:
-```bash
-docker-compose up --build
-```
+Use a new Compose project name for a fresh database. `quizbox-demo` avoids the original `quizbox` project's volume. The container names and ports are fixed, so do not run two stacks at once. A previously used project name can reuse an existing volume.
 
-The application will be available at:
-- Frontend: http://localhost:5151
-- Backend API: http://localhost:5050
-- MySQL: localhost:3307
-
-## API Documentation
-
-### Accessing Swagger Documentation
-
-Once the application is running, you can access the API documentation in several ways:
-
-1. **Interactive Swagger UI**:
-   - Open your web browser
-   - Navigate to http://localhost:5151/api/
-   - You'll see a complete interactive documentation of all available endpoints
-   - You can:
-     - Browse all available endpoints
-     - See request/response schemas
-     - Try out the APIs directly from the browser
-     - View example requests and responses
-
-2. **OpenAPI Specification (Swagger JSON)**:
-   - Access the raw OpenAPI specification at http://localhost:5151/api/swagger.json
-   - This JSON file contains the complete API specification
-   - You can use this to:
-     - Import into API tools like Postman
-     - Generate client libraries
-     - Use with other API documentation tools
-
-### Importing to Postman
-
-To import the API specification into Postman:
-
-1. Open Postman
-2. Click "Import" in the top-left corner
-3. Choose the "Link" tab
-4. Enter the URL: http://localhost:5151/api/swagger.json
-5. Click "Import"
-
-If you have trouble importing directly from the URL, you can:
-1. Open http://localhost:5151/api/swagger.json in your browser
-2. Save the JSON file to your computer
-3. In Postman, click "Import" and select the saved file
-
-### Example API Endpoints
-
-#### Authentication
-- **Login**: `POST /api/auth/login`
-  ```json
-  {
-    "email": "user@example.com",
-    "password": "yourpassword"
-  }
-  ```
-
-- **Register**: `POST /api/auth/register`
-  ```json
-  {
-    "email": "newuser@example.com",
-    "password": "newpassword",
-    "name": "New User"
-  }
-  ```
-
-#### Quizzes
-- **Create Quiz**: `POST /api/quizzes`
-  ```json
-  {
-    "title": "General Knowledge Quiz",
-    "description": "Test your general knowledge",
-    "theme": "general",
-    "questions": [
-      {
-        "text": "What is the capital of France?",
-        "options": ["London", "Berlin", "Paris", "Madrid"],
-        "correct_answer": 2
-      }
-    ]
-  }
-  ```
-
-- **List Quizzes**: `GET /api/quizzes`
-- **Get Quiz**: `GET /api/quizzes/{quiz_id}`
-
-#### User Management
-- **Get API Key**: `GET /api/users/me/api-key`
-- **Refresh API Key**: `POST /api/users/me/api-key`
-
-## Development
-
-### Project Structure
-
-```
-QuizBox/
-├── backend/           # Backend Flask application
-├── frontend/          # Frontend Flask application
-├── docker-compose.yml # Docker Compose configuration
-└── README.md         # This file
-```
-
-### Environment Variables
-
-The application uses the following environment variables:
-
-- `SECRET_KEY`: Secret key for session management
-- `DB_HOST`: MySQL host (default: mysql)
-- `DB_USER`: MySQL username (default: root)
-- `DB_PASSWORD`: MySQL password
-- `DB_NAME`: MySQL database name (default: quizbox)
-
-### Running Tests
-
-To run the test suite:
+1. Wait for the backend to become healthy. Run `curl -fsS http://127.0.0.1:5050/health` and `curl -fsS http://127.0.0.1:5050/setup/status`. An empty installation reports `needs_setup: true`.
+2. Visit `http://127.0.0.1:5151/setup` to create the first administrator. [Database initialization](backend/init_db.py) creates the tables, not an administrator or sample questions. `backend/schema.sql` alone is incomplete.
+3. Add the optional sample data **once** after setup. The [seed script](backend/populate_default_quizzes.py) normally expects MySQL on host port 3307. This command runs inside the backend container and points it at the internal MySQL service instead:
 
 ```bash
-docker-compose exec backend pytest
+docker compose -p quizbox-demo exec -T backend python -c 'import populate_default_quizzes as seed; seed.DB_CONFIG.update(host="mysql", port=3306); seed.populate_default_quizzes()'
+curl -fsS http://127.0.0.1:5050/themes
+curl -fsS http://127.0.0.1:5050/quizzes/default
 ```
+
+On a fresh database, expect four sample questions across Geography, Science and Programming. Repeating the seed inserts duplicate questions. Register a second, non-admin user to practice creating private questions. Stop with `docker compose -p quizbox-demo down`; the named MySQL volume persists separately from the source folder.
+
+## API and Postman
+
+Use `http://127.0.0.1:5050` as the API base. The [backend routes](backend/app.py) are authoritative. For protected quiz calls, sign in with a session or supply the `x-api-key` header using the key shown in Settings. Keep it out of Git and screenshots.
+
+| Purpose | Backend route |
+| --- | --- |
+| First administrator | `GET /setup/status`, `POST /setup` |
+| Accounts | `POST /register`, `POST /login`, `GET /me`, `GET /logout` |
+| User keys | `GET /me/api-key`, `POST /me/api-key/refresh` |
+| Themes and admin examples | `GET /themes`, `GET /quizzes/default` |
+| Personal questions | `GET /quizzes`, `POST /quizzes`, `GET /quizzes/<id>` |
+| By theme | `GET /themes/<id>/quiz` |
+
+For example, `POST /quizzes` accepts **one question per request**, not an array of questions. Replace `theme_id` with an ID from `GET /themes`:
+
+```json
+{
+  "quiz_type": "multiple_choice",
+  "question_text": "Which are Python collections?",
+  "answer_text": {"options": ["list", "tuple", "print"], "correct": ["list", "tuple"]},
+  "theme_id": 1
+}
+```
+
+The frontend serves Swagger UI at `http://127.0.0.1:5151/api/` and a JSON specification at `/api/swagger.json`. Its [documentation handlers](frontend/api_docs.py) are stubs, and their models and paths differ from the running backend. For Postman exercises use the backend routes above, not the generated frontend requests.
+
+## Backend tests
+
+**Use an isolated, disposable MySQL server.** The [test fixtures](backend/tests/conftest.py) drop and recreate `quizbox_test`. They do not just read data. Do not point them at a shared instance. In a throwaway Compose stack, use the internal port and override the application database name:
+
+```bash
+docker compose -p quizbox-demo exec -T -e DB_NAME=quizbox_test -e DB_PORT=3306 backend python -m pytest -q tests
+```
+
+For a host-side run, create a Python 3.11 virtual environment at the repo root, then install the backend requirements. In a clean shell without inherited `DB_*` variables:
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+cd backend
+python -m pip install -r requirements.txt
+cp -n .env.test.example .env.test
+# Fill the two blank values and check the disposable database host and port.
+python -m pytest -q tests
+```
+
+[`.env.test.example`](backend/.env.test.example) is for host-side pytest, not a Compose override. `DB_PASSWORD` must match the disposable server; generate a new `SECRET_KEY` locally. The application and Compose use separate development defaults. Keep `.env.test` private and outside Docker builds. Browser tests under `frontend/tests/` are separate and need a running application and Selenium.
+
+## Where to resume
+
+The [frontend](frontend/app.py) renders templates and calls the backend at `quizbox-backend:5050`. Start by aligning Swagger with the real routes and testing the create-and-read flow for all three question types. Before any shared deployment, remove sensitive logging, turn off debug mode, replace development credentials and review dependencies and access control.
+
+Recovery check: all 14 backend tests passed on an isolated MySQL 8.0.45 instance. With a fresh schema, the Flask test client created an admin and retrieved four seeded questions and three themes. This did not exercise the browser or the full Compose startup.
 
 ## Contributing
 
